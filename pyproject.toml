@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "freight-analytics"
+version = "0.1.0"
+description = "Freight Performance & Demand Analytics: synthetic shipment data -> validated SQL marts, KPIs, dashboard, weekly demand forecasts."
+readme = "README.md"
+requires-python = ">=3.10,<3.14"
+dependencies = [
+  "pandas>=2.2,<2.4",
+  "numpy>=1.26,<2.4",
+  "sqlalchemy>=2.0.30,<2.1",
+  "psycopg[binary]>=3.2,<3.4",
+  "scikit-learn>=1.5,<1.8",
+  "matplotlib>=3.9,<3.11",
+  "pyyaml>=6.0,<7",
+]
+
+[project.optional-dependencies]
+dashboard = ["streamlit>=1.50,<2", "plotly>=5.24,<7"]
+dev = ["pytest>=8,<9", "ruff>=0.6,<1"]
+
+[project.scripts]
+freight = "freight.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+freight = ["sql/models/*.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["postgres: needs TEST_DATABASE_URL pointing at a PostgreSQL database", "slow: larger end-to-end runs"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["freight", "conftest"]

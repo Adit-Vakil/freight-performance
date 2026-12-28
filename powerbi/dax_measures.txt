@@ -1,0 +1,121 @@
+// DAX measures for the Freight Performance & Demand Analytics marts (SYNTHETIC DATA).
+// Not verified in Power BI Desktop (unavailable in the build environment); written against the mart columns
+// documented in docs/reporting_data_dictionary.md. Assumes the model in powerbi/README.md:
+//   Calendar[Date] -> rpt_shipments[booked_date]      (active)
+//   Calendar[Date] -> rpt_shipments[delivered_date]   (inactive)
+//   Calendar[Date] -> rpt_tender_attempts[offered_date] (active)
+// Every ratio is SUM(numerator) / SUM(denominator); never average a pre-computed rate column.
+
+// ---------------------------------------------------------------- 1. Shipment volume (booking date)
+Shipment Volume =
+CALCULATE ( SUM ( rpt_shipments[is_volume_eligible] ) )
+
+// ---------------------------------------------------------------- 2. On-time delivery rate (delivery date)
+OTD Eligible =
+CALCULATE (
+    SUM ( rpt_shipments[is_otd_eligible] ),
+    USERELATIONSHIP ( Calendar[Date], rpt_shipments[delivered_date] )
+)
+
+OTD On Time =
+CALCULATE (
+    SUM ( rpt_shipments[is_on_time] ),
+    USERELATIONSHIP ( Calendar[Date], rpt_shipments[delivered_date] )
+)
+
+On-Time Delivery Rate =
+DIVIDE ( [OTD On Time], [OTD Eligible] )
+
+// ---------------------------------------------------------------- 3. Average transit time (delivery date)
+Valid Completed =
+CALCULATE (
+    SUM ( rpt_shipments[is_valid_completed] ),
+    USERELATIONSHIP ( Calendar[Date], rpt_shipments[delivered_date] )
+)
+
+Transit Hours Total =
+CALCULATE (
+    SUM ( rpt_shipments[transit_hours] ),            // NULL for anything not valid-completed
+    USERELATIONSHIP ( Calendar[Date], rpt_shipments[delivered_date] ),
+    rpt_shipments[is_valid_completed] = 1
+)
+
+Avg Transit Hours =
+DIVIDE ( [Transit Hours Total], [Valid Completed] )
+
+// ---------------------------------------------------------------- 4. Cost per mile, distance-weighted (delivery date)
+CPM Cost =
+CALCULATE (
+    SUM ( rpt_shipments[cost_usd] ),
+    USERELATIONSHIP ( Calendar[Date], rpt_shipments[delivered_date] ),
+    rpt_shipments[is_cpm_eligible] = 1
+)
+
+CPM Miles =
+CALCULATE (
+    SUM ( rpt_shipments[distance_miles] ),
+    USERELATIONSHIP ( Calendar[Date], rpt_shipments[delivered_date] ),
+    rpt_shipments[is_cpm_eligible] = 1
+)
+
+Cost per Mile =
+DIVIDE ( [CPM Cost], [CPM Miles] )
+
+// Diagnostic only: the WRONG unweighted version, to show the difference in a tooltip.
+Cost per Mile (unweighted, do not report) =
+CALCULATE (
+    AVERAGEX (
+        FILTER ( rpt_shipments, rpt_shipments[is_cpm_eligible] = 1 ),
+        DIVIDE ( rpt_shipments[cost_usd], rpt_shipments[distance_miles] )
+    ),
+    USERELATIONSHIP ( Calendar[Date], rpt_shipments[delivered_date] )
+)
+
+// ---------------------------------------------------------------- 5. Tender acceptance rate (offer date)
+Tender Attempts Eligible =
+SUM ( rpt_tender_attempts[is_eligible] )             // ACCEPTED + REJECTED + EXPIRED; WITHDRAWN excluded
+
+Tender Attempts Accepted =
+SUM ( rpt_tender_attempts[is_accepted] )
+
+Tender Acceptance Rate =
+DIVIDE ( [Tender Attempts Accepted], [Tender Attempts Eligible] )
+
+Attempts per Tendered Shipment =
+DIVIDE ( COUNTROWS ( rpt_tender_attempts ), DISTINCTCOUNT ( rpt_tender_attempts[shipment_id] ) )
+
+// ---------------------------------------------------------------- Weekly marts (pre-aggregated components)
+Lane OTD Rate (weekly mart) =
+DIVIDE ( SUM ( rpt_lane_weekly[on_time_deliveries] ), SUM ( rpt_lane_weekly[otd_eligible] ) )
+
+Lane Cost per Mile (weekly mart) =
+DIVIDE ( SUM ( rpt_lane_weekly[cpm_cost_sum] ), SUM ( rpt_lane_weekly[cpm_miles_sum] ) )
+
+// ---------------------------------------------------------------- Forecast
+Actual Demand =
+SUM ( rpt_weekly_demand[booked_shipments_all] )
+
+Ridge Forecast (test) =
+CALCULATE ( SUM ( fct_demand_forecast[ridge] ), fct_demand_forecast[split] = "test" )
+
+Seasonal Naive Forecast (test) =
+CALCULATE ( SUM ( fct_demand_forecast[seasonal_naive] ), fct_demand_forecast[split] = "test" )
+
+Ridge Abs Error (test) =
+SUMX (
+    FILTER ( fct_demand_forecast, fct_demand_forecast[split] = "test" ),
+    ABS ( fct_demand_forecast[actual] - fct_demand_forecast[ridge] )
+)
+
+Ridge WAPE (test) =
+DIVIDE (
+    [Ridge Abs Error (test)],
+    CALCULATE ( SUM ( fct_demand_forecast[actual] ), fct_demand_forecast[split] = "test" )
+)                                                   // BLANK when actual demand is 0 (zero denominator)
+
+// ---------------------------------------------------------------- Freshness
+Last Successful Run (UTC) =
+CALCULATE ( MAX ( etl_run_log[finished_at] ), etl_run_log[status] = "SUCCESS" )
+
+Hours Since Last Run =
+DATEDIFF ( [Last Successful Run (UTC)], UTCNOW (), HOUR )

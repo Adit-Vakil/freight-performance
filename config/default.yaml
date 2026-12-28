@@ -1,0 +1,38 @@
+# Full demo configuration. All values can be overridden on the CLI with --set key=value (dotted keys).
+seed: 42
+start_date: "2024-01-01"        # first booking date (inclusive)
+end_date: "2025-12-31"          # last booking date (inclusive)
+snapshot_lag_days: 1            # source extract is taken at 00:00 UTC this many days after end_date
+n_shipments: 50000              # unique shipments generated (before injected duplicates)
+
+paths:
+  raw_dir: data/raw/full        # raw CSV extract written by `generate`
+  output_dir: outputs           # forecasts, charts, DQ summaries, mart exports
+  log_dir: logs
+  report_dir: docs/results       # generated markdown reports
+database_url: "sqlite:///data/freight.db"   # overridden by the DATABASE_URL environment variable
+
+errors:                         # controlled error injection (raw data only); fraction of rows
+  shipment_missing_required: 0.004
+  shipment_invalid_timestamp: 0.002
+  shipment_chronology: 0.002
+  shipment_invalid_cost: 0.003
+  shipment_unknown_lane: 0.001
+  shipment_exact_duplicate: 0.010
+  tender_exact_duplicate: 0.010
+  tender_orphan: 0.001
+  tender_invalid_status: 0.001
+
+incremental:
+  lookback_hours: 0              # re-read rows updated up to N hours before the watermark (safe: upserts are idempotent)
+
+validation:
+  max_cost_usd: 25000
+  max_weight_lbs: 48000
+
+forecast:
+  test_weeks: 12                # final complete weeks held out for sequential one-week-ahead testing
+  cv_folds: 4                   # rolling-origin folds inside the training period
+  cv_fold_weeks: 4              # one-week-ahead forecasts evaluated per fold
+  alphas: [0.1, 1.0, 10.0, 100.0, 1000.0]
+  target: booked_shipments_all
