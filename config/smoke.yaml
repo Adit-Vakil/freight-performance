@@ -1,0 +1,11 @@
+# Small, fast configuration for tests and CI. Same date span so the 52-week seasonal baseline exists.
+seed: 7
+n_shipments: 3000
+paths:
+  raw_dir: data/raw/smoke
+  output_dir: outputs/smoke
+  log_dir: logs
+  report_dir: outputs/smoke/reports   # never overwrite the committed seed-42 reports
+database_url: "sqlite:///data/freight_smoke.db"
+forecast:
+  alphas: [1.0, 10.0, 100.0]
