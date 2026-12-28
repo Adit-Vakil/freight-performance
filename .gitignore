@@ -1,0 +1,22 @@
+# environments and secrets
+.venv/
+venv/
+.env
+*.env
+!.env.example
+# generated data and outputs (regenerate with `make demo`)
+data/raw/
+data/*.db
+data/*.db-journal
+outputs/
+logs/
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+.DS_Store
+.streamlit/secrets.toml
